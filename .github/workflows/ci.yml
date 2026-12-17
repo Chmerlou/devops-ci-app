@@ -113,3 +113,33 @@ jobs:
         run: |
           docker push "${IMAGE_NAME}:${GITHUB_SHA}"
           docker push "${IMAGE_NAME}:latest"
+
+  deploy:
+    needs: image
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.image.result == 'success' }}
+    runs-on: [self-hosted, devops-vm]
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-devops-vm
+      cancel-in-progress: false
+    env:
+      VM_HOST: "192.168.56.102"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Deploy with Ansible
+        working-directory: ansible
+        shell: bash
+        run: |
+          if [ -x "$HOME/.venvs/devops-pr11/bin/ansible-playbook" ]; then
+            source "$HOME/.venvs/devops-pr11/bin/activate"
+          fi
+          ansible-playbook site.yml -e "app_tag=$GITHUB_SHA"
+
+      - name: Check through Nginx
+        shell: bash
+        run: curl --fail --silent --show-error --max-time 10 "http://${VM_HOST}/health"
