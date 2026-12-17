@@ -126,15 +126,21 @@ jobs:
     env:
       VM_HOST: "192.168.56.102"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Deploy with Ansible
-        working-directory: ansible
+      - name: Checkout with Git
         shell: bash
         run: |
+          checkout_dir="$(mktemp -d "$RUNNER_TEMP/devops-ci-app.XXXXXXXX")"
+          git init -q "$checkout_dir"
+          git -C "$checkout_dir" -c credential.helper= fetch --no-tags --depth=1 \
+            "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git -C "$checkout_dir" checkout --detach FETCH_HEAD
+          test "$(git -C "$checkout_dir" rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'DEPLOY_CHECKOUT=%s\n' "$checkout_dir" >> "$GITHUB_ENV"
+
+      - name: Deploy with Ansible
+        shell: bash
+        run: |
+          cd "$DEPLOY_CHECKOUT/ansible"
           if [ -x "$HOME/.venvs/devops-pr11/bin/ansible-playbook" ]; then
             source "$HOME/.venvs/devops-pr11/bin/activate"
           fi
